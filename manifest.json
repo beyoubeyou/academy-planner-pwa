@@ -1,0 +1,25 @@
+{
+  "name": "우리집 학원 매니저",
+  "short_name": "학원매니저",
+  "description": "카톡·LINE·WhatsApp 캡처 한 장으로 아이 시간표·보강·형제 픽업을 정리하는 학부모 매니저",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F6F7F9",
+  "theme_color": "#111214",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
