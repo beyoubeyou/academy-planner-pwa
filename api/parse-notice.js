@@ -2,7 +2,7 @@
 // 원본 이미지는 디스크·DB에 저장하지 않고 메모리에서 Gemini 비전 분석 후 즉시 폐기합니다.
 // 환경변수 설정:
 //   GEMINI_API_KEY (필수: Google AI Studio에서 발급)
-//   GEMINI_MODEL   (선택: 기본값 gemini-2.5-flash-lite)
+//   GEMINI_MODEL   (선택: 기본값 gemini-3.5-flash-lite)
 
 export const config = {
   api: {
@@ -28,7 +28,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "imageBase64 is required" });
   }
 
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const systemPrompt = `당신은 학부모를 위한 학원 공지·시간표 이미지 추출기입니다.
