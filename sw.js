@@ -1,4 +1,4 @@
-const CACHE_NAME = "academy-manager-v1";
+const CACHE_NAME = "academy-manager-v2";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -25,6 +25,19 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.pathname.startsWith("/api/")) {
     return; // API requests always go straight to network
+  }
+  const isHtml = event.request.mode === "navigate" || url.pathname === "/" || url.pathname.endsWith("/index.html");
+  if (isHtml) {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          return res;
+        })
+        .catch(() => caches.match(event.request).then((c) => c || caches.match("./index.html")))
+    );
+    return;
   }
   event.respondWith(
     caches.match(event.request).then((cached) => {

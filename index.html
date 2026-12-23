@@ -152,6 +152,72 @@
     color: var(--text);
     font-weight: 600;
   }
+  .child-pill.manage {
+    background: var(--card);
+    color: var(--quiet);
+    border: 1px solid var(--line);
+    font-weight: 600;
+  }
+  .day-presets {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .preset-chip {
+    appearance: none;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--quiet);
+    border-radius: 999px;
+    padding: 5px 10px;
+    min-height: 32px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 100ms ease-out;
+  }
+  .preset-chip:active { transform: scale(.96); }
+  .preset-chip.active {
+    background: var(--key);
+    color: var(--on-key);
+    border-color: var(--key);
+  }
+  .day-chips {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 5px;
+  }
+  .day-chip {
+    appearance: none;
+    border: 1px solid var(--line);
+    background: var(--fill);
+    color: var(--quiet);
+    border-radius: 10px;
+    min-height: 44px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 100ms ease-out;
+  }
+  .day-chip:active { transform: scale(.95); }
+  .day-chip.active {
+    background: var(--key);
+    color: var(--on-key);
+    border-color: var(--key);
+  }
+  .child-manage-row {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+  }
 
   /* Buttons & chips */
   button, select, input, textarea {
@@ -974,7 +1040,8 @@
       items: JSON.stringify(items),
       logs: JSON.stringify(logs),
       overrides: JSON.stringify(overrides),
-      children: JSON.stringify(children)
+      children: JSON.stringify(children),
+      activeChildId
     };
     const toast = document.getElementById("undoToast");
     document.getElementById("undoToastMsg").textContent = msg;
@@ -988,10 +1055,16 @@
     logs = JSON.parse(undoStack.logs);
     overrides = JSON.parse(undoStack.overrides);
     children = JSON.parse(undoStack.children);
+    if (undoStack.activeChildId && children.some(c => c.id === undoStack.activeChildId)) {
+      activeChildId = undoStack.activeChildId;
+    } else if (children.length && !children.some(c => c.id === activeChildId)) {
+      activeChildId = children[0].id;
+    }
     saveJSON(K_ITEMS, items);
     saveJSON(K_LOGS, logs);
     saveJSON(K_OVERRIDES, overrides);
     saveJSON(K_CHILDREN, children);
+    localStorage.setItem(K_ACTIVE_CHILD, activeChildId);
     undoStack = null;
     document.getElementById("undoToast").classList.remove("open");
     renderAll();
@@ -1041,7 +1114,7 @@
     const bar = document.getElementById("childBar");
     bar.innerHTML = children.map(c => `
       <button class="child-pill ${c.id === activeChildId ? "active" : ""}" data-cid="${c.id}">${c.name} (${c.grade})</button>
-    `).join("") + `<button class="child-pill add" id="btnAddChild">+ 아이 추가</button>`;
+    `).join("") + `<button class="child-pill add" id="btnAddChild">+ 아이 추가</button><button class="child-pill manage" id="btnManageChildren">아이 관리</button>`;
 
     bar.querySelectorAll("[data-cid]").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -1051,6 +1124,7 @@
       });
     });
     document.getElementById("btnAddChild").addEventListener("click", openAddChildModal);
+    document.getElementById("btnManageChildren").addEventListener("click", openManageChildrenModal);
   }
 
   // P2-7: 형제·자매 동시 픽업/등원 충돌 감지
@@ -1210,12 +1284,129 @@
     };
   }
 
+  function openManageChildrenModal() {
+    let confirmDelId = null;
+    let editingId = null;
+
+    function renderManageBody() {
+      const onlyOne = children.length <= 1;
+      sheet.innerHTML = `
+        <div class="row-top"><h3 class="card-title">아이 관리</h3><button class="btn sm" id="mcClose">닫기</button></div>
+        <div class="card-desc">등록된 아이 이름을 수정하거나 삭제할 수 있어요. 삭제하면 해당 아이의 시간표·공지 기록도 함께 정리돼요(실행 취소 가능).</div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          ${children.map(c => {
+            const cnt = items.filter(x => x.childId === c.id).length;
+            if (editingId === c.id) {
+              return `
+                <div class="child-manage-row">
+                  <div class="grid-2">
+                    <div><label class="lbl">이름</label><input class="field" id="mcName_${c.id}" value="${c.name}"></div>
+                    <div><label class="lbl">학년</label><input class="field" id="mcGrade_${c.id}" value="${c.grade}"></div>
+                  </div>
+                  <div><label class="lbl">지역</label><input class="field" id="mcRegion_${c.id}" value="${c.region}"></div>
+                  <div style="display:flex; gap:6px; justify-content:flex-end;">
+                    <button class="btn sm" data-cancel-edit="1">취소</button>
+                    <button class="btn sm primary" data-save-edit="${c.id}">저장</button>
+                  </div>
+                </div>`;
+            }
+            const isConfirm = confirmDelId === c.id;
+            return `
+              <div class="child-manage-row">
+                <div class="row-top">
+                  <div>
+                    <strong style="font-size:15px;">${c.name}</strong>
+                    <span class="badge gray" style="margin-left:6px;">${c.grade}</span>
+                    <div class="row-meta" style="margin-top:2px;">${c.region} · 수업 ${cnt}개</div>
+                  </div>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    ${isConfirm ? `
+                      <button class="btn sm" data-cancel-del="1">취소</button>
+                      <button class="btn sm danger" data-confirm-del="${c.id}">삭제 확인</button>
+                    ` : `
+                      <button class="btn sm" data-edit="${c.id}">수정</button>
+                      <button class="btn sm danger" data-ask-del="${c.id}" ${onlyOne ? 'disabled style="opacity:.45;"' : ""}>삭제</button>
+                    `}
+                  </div>
+                </div>
+              </div>`;
+          }).join("")}
+        </div>
+        ${onlyOne ? `<div class="row-meta" style="text-align:center;">최소 1명은 남아 있어야 해요. 위 <strong>수정</strong>으로 이름·학년을 바꿔 쓰셔도 돼요!</div>` : ""}
+        <button class="btn primary" id="mcAdd">+ 새 아이 추가</button>
+      `;
+
+      document.getElementById("mcClose").onclick = closeModal;
+      document.getElementById("mcAdd").onclick = openAddChildModal;
+      sheet.querySelectorAll("[data-edit]").forEach(btn => {
+        btn.onclick = () => { editingId = btn.dataset.edit; confirmDelId = null; renderManageBody(); };
+      });
+      sheet.querySelectorAll("[data-cancel-edit]").forEach(btn => {
+        btn.onclick = () => { editingId = null; renderManageBody(); };
+      });
+      sheet.querySelectorAll("[data-save-edit]").forEach(btn => {
+        btn.onclick = () => {
+          const cid = btn.dataset.saveEdit;
+          const name = document.getElementById(`mcName_${cid}`).value.trim();
+          if (!name) return;
+          const grade = document.getElementById(`mcGrade_${cid}`).value.trim() || "초등";
+          const region = document.getElementById(`mcRegion_${cid}`).value.trim() || "우리 동네";
+          pushUndo(`${name} 정보 수정됨`);
+          children = children.map(c => c.id === cid ? { ...c, name, grade, region } : c);
+          saveJSON(K_CHILDREN, children);
+          editingId = null;
+          renderAll();
+          renderManageBody();
+        };
+      });
+      sheet.querySelectorAll("[data-ask-del]").forEach(btn => {
+        btn.onclick = () => {
+          if (children.length <= 1) return;
+          confirmDelId = btn.dataset.askDel; editingId = null; renderManageBody();
+        };
+      });
+      sheet.querySelectorAll("[data-cancel-del]").forEach(btn => {
+        btn.onclick = () => { confirmDelId = null; renderManageBody(); };
+      });
+      sheet.querySelectorAll("[data-confirm-del]").forEach(btn => {
+        btn.onclick = () => {
+          const cid = btn.dataset.confirmDel;
+          const target = children.find(c => c.id === cid);
+          if (!target || children.length <= 1) return;
+          pushUndo(`${target.name} 삭제됨`);
+          const removedIds = new Set(items.filter(x => x.childId === cid).map(x => x.id));
+          items = items.filter(x => x.childId !== cid);
+          logs = logs.filter(l => l.childId !== cid);
+          Object.keys(overrides).forEach(k => {
+            const itemId = k.split("|")[0];
+            if (removedIds.has(itemId)) delete overrides[k];
+          });
+          children = children.filter(c => c.id !== cid);
+          if (activeChildId === cid) activeChildId = children[0].id;
+          saveJSON(K_ITEMS, items);
+          saveJSON(K_LOGS, logs);
+          saveJSON(K_OVERRIDES, overrides);
+          saveJSON(K_CHILDREN, children);
+          localStorage.setItem(K_ACTIVE_CHILD, activeChildId);
+          confirmDelId = null;
+          renderAll();
+          renderManageBody();
+        };
+      });
+    }
+
+    backdrop.classList.add("open");
+    renderManageBody();
+  }
+
   function openItemModal(id) {
     const isBase = viewWeek === "base";
     const wkISO = isBase ? null : weekKey(viewWeek);
-    const it = id ? items.find(x => x.id === id) : { id: "", childId: activeChildId, day: "목", start: "16:00", dur: 60, title: "", cat: "수학", color: "green", note: "", recur: isBase ? "weekly" : "weekly" };
+    const defaultDay = DAYS[(new Date().getDay() + 6) % 7] || "월";
+    const it = id ? items.find(x => x.id === id) : { id: "", childId: activeChildId, day: defaultDay, start: "16:00", dur: 60, title: "", cat: "수학", color: "green", note: "", recur: "weekly" };
     const ovKey = (id && wkISO) ? `${id}|${wkISO}` : null;
     const curOv = ovKey ? overrides[ovKey] : null;
+    let selectedDays = new Set(id ? [it.day] : [defaultDay]);
 
     sheet.innerHTML = `
       <div class="row-top">
@@ -1237,13 +1428,30 @@
           <select class="field" id="mCat">${["영어","수학","국어","예체능","생활"].map(c => `<option value="${c}" ${it.cat===c?"selected":""}>${c}</option>`).join("")}</select>
         </div>
       </div>
+      ${id ? `
       <div class="grid-3">
         <div><label class="lbl">요일</label>
           <select class="field" id="mDay">${DAYS.map(d => `<option value="${d}" ${it.day===d?"selected":""}>${d}</option>`).join("")}</select>
         </div>
         <div><label class="lbl">시작</label><input class="field" id="mStart" type="time" value="${it.start}"></div>
         <div><label class="lbl">분</label><input class="field" id="mDur" type="number" step="10" min="20" max="240" value="${it.dur}"></div>
+      </div>` : `
+      <div>
+        <label class="lbl">요일 선택 (여러 개 선택하면 한 번에 등록돼요)</label>
+        <div class="day-presets" id="mDayPresets">
+          <button type="button" class="preset-chip" data-preset="월,화,수,목,금">매일(월~금)</button>
+          <button type="button" class="preset-chip" data-preset="월,수,금">월·수·금</button>
+          <button type="button" class="preset-chip" data-preset="화,목">화·목</button>
+          <button type="button" class="preset-chip" data-preset="토,일">주말</button>
+        </div>
+        <div class="day-chips" id="mDayChips">
+          ${DAYS.map(d => `<button type="button" class="day-chip ${selectedDays.has(d) ? "active" : ""}" data-day="${d}">${d}</button>`).join("")}
+        </div>
       </div>
+      <div class="grid-2">
+        <div><label class="lbl">시작</label><input class="field" id="mStart" type="time" value="${it.start}"></div>
+        <div><label class="lbl">수업 시간(분)</label><input class="field" id="mDur" type="number" step="10" min="20" max="240" value="${it.dur}"></div>
+      </div>`}
       <div class="grid-2">
         <div><label class="lbl">반복 구분</label>
           <select class="field" id="mRecur">
@@ -1264,6 +1472,36 @@
     `;
     backdrop.classList.add("open");
     document.getElementById("mClose").onclick = closeModal;
+
+    if (!id) {
+      const syncDayUI = () => {
+        sheet.querySelectorAll("#mDayChips .day-chip").forEach(btn => {
+          btn.classList.toggle("active", selectedDays.has(btn.dataset.day));
+        });
+        const sortedSel = DAYS.filter(d => selectedDays.has(d)).join(",");
+        sheet.querySelectorAll("#mDayPresets .preset-chip").forEach(btn => {
+          btn.classList.toggle("active", btn.dataset.preset === sortedSel);
+        });
+      };
+      sheet.querySelectorAll("#mDayChips .day-chip").forEach(btn => {
+        btn.onclick = () => {
+          const d = btn.dataset.day;
+          if (selectedDays.has(d)) {
+            if (selectedDays.size > 1) selectedDays.delete(d);
+          } else {
+            selectedDays.add(d);
+          }
+          syncDayUI();
+        };
+      });
+      sheet.querySelectorAll("#mDayPresets .preset-chip").forEach(btn => {
+        btn.onclick = () => {
+          selectedDays = new Set(btn.dataset.preset.split(","));
+          syncDayUI();
+        };
+      });
+      syncDayUI();
+    }
 
     if (id && !isBase && it.recur !== "once") {
       document.getElementById("mToggleAbsent").onclick = () => {
@@ -1290,14 +1528,11 @@
     document.getElementById("mSave").onclick = () => {
       const title = document.getElementById("mTitle").value.trim();
       if (!title) return;
-      pushUndo(id ? `${title} 수정됨` : `${title} 추가됨`);
       const recur = document.getElementById("mRecur").value;
-      const next = {
-        id: id || "c" + Date.now(),
+      const common = {
         childId: it.childId || activeChildId,
         title,
         cat: document.getElementById("mCat").value,
-        day: document.getElementById("mDay").value,
         start: document.getElementById("mStart").value || "16:00",
         dur: Math.max(20, Number(document.getElementById("mDur").value) || 60),
         color: document.getElementById("mColor").value,
@@ -1306,8 +1541,19 @@
         weekISO: recur === "once" ? (it.weekISO || weekKey(viewWeek === "base" ? 0 : viewWeek)) : null,
         isMakeup: it.isMakeup || false
       };
-      if (id) items = items.map(x => x.id === id ? next : x);
-      else items.push(next);
+      if (id) {
+        pushUndo(`${title} 수정됨`);
+        items = items.map(x => x.id === id ? { ...common, id, day: document.getElementById("mDay").value } : x);
+      } else {
+        const chosenDays = DAYS.filter(d => selectedDays.has(d));
+        if (!chosenDays.length) return;
+        const baseTs = Date.now();
+        const groupId = chosenDays.length > 1 ? "g" + baseTs : null;
+        pushUndo(chosenDays.length > 1 ? `${title} ${chosenDays.length}개 요일(${chosenDays.join("·")}) 추가됨` : `${title} 추가됨`);
+        chosenDays.forEach((d, idx) => {
+          items.push({ ...common, id: `c${baseTs}_${idx}`, day: d, ...(groupId ? { groupId } : {}) });
+        });
+      }
       saveJSON(K_ITEMS, items);
       closeModal(); renderAll();
     };
@@ -1386,11 +1632,13 @@
           <button class="btn sm" id="obPresetUpper">초4 핵심 4과목 템플릿</button>
           <button class="btn sm" id="obPresetLower">저학년 예체능 중심 템플릿</button>
           <button class="btn sm danger" id="obClearChild">이 아이 일정만 비우기</button>
+          <button class="btn sm danger" id="obManageChild">아이 수정·삭제</button>
         </div>
       </div>
     `;
     backdrop.classList.add("open");
     document.getElementById("obClose").onclick = closeModal;
+    document.getElementById("obManageChild").onclick = openManageChildrenModal;
     document.getElementById("obUpload").onclick = () => {
       closeModal();
       switchTab("capture");
