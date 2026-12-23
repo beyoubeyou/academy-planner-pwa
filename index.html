@@ -598,7 +598,6 @@
       <button class="btn sm hidden" id="btnInstallPwa">홈 화면 추가</button>
       <button class="btn sm primary" id="btnFamilyShare">오늘 가족 공유</button>
       <button class="btn sm" id="btnOnboarding">10초 첫 세팅</button>
-      <button class="btn sm" id="btnResetDemo">초기화</button>
     </div>
   </header>
 
@@ -778,13 +777,29 @@
             <input class="field" id="epDur" type="number" min="20" max="240" step="10">
           </div>
         </div>
-        <div>
-          <label class="lbl">진척 요약</label>
-          <input class="field" id="epSummary">
+        <div class="grid-2">
+          <div>
+            <label class="lbl">시작 날짜 (방학·휴원·수업일)</label>
+            <input class="field" id="epStartDate" type="date">
+          </div>
+          <div>
+            <label class="lbl">종료 날짜 (기간일 때만)</label>
+            <input class="field" id="epEndDate" type="date">
+          </div>
         </div>
         <div>
-          <label class="lbl">숙제 · 준비물</label>
-          <input class="field" id="epHomework">
+          <label class="lbl">수업 내용 · 진도 요약 (통일 양식)</label>
+          <input class="field" id="epSummary">
+        </div>
+        <div class="grid-2">
+          <div>
+            <label class="lbl">점수 · 평가 결과 (선택)</label>
+            <input class="field" id="epScore" placeholder="예: 단어 18/20, 통과, 95점">
+          </div>
+          <div>
+            <label class="lbl">숙제 · 준비물</label>
+            <input class="field" id="epHomework">
+          </div>
         </div>
 
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -799,8 +814,8 @@
     <div class="card">
       <div class="card-head">
         <div>
-          <h2 class="card-title">과목별 누적 진척 로그</h2>
-          <p class="card-desc">현재 선택된 아이의 학원별 기록만 모아 봅니다.</p>
+          <h2 class="card-title">학원별 피드백·진척 기록 (통일 양식)</h2>
+          <p class="card-desc">양식이 다른 학원 문자·알림장을 <b>수업 내용 · 점수 · 숙제</b> 칸으로 똑같이 정리하고 학원별로 모아 봐요.</p>
         </div>
       </div>
       <div class="chip-row" id="logFilterRow">
@@ -810,6 +825,7 @@
         <button class="chip" data-filter="국어">국어</button>
         <button class="chip" data-filter="예체능">예체능</button>
       </div>
+      <div class="chip-row" id="logAcademyFilterRow" style="margin-top:-2px;"></div>
       <div class="row-list" id="progressLogList"></div>
     </div>
   </section>
@@ -991,9 +1007,9 @@
   ];
 
   const DEFAULT_LOGS = [
-    { id: "l1", childId: "ch1", date: "2026-12-21", academy: "영어 어학원", cat: "영어", summary: "Unit 4 리딩 완료 · 단어시험 19/20 통과", homework: "워크북 p.28~30 수요일까지", source: "카톡 캡처" },
-    { id: "l2", childId: "ch1", date: "2026-12-19", academy: "사고력 수학", cat: "수학", summary: "분수와 소수 심화 완료 · 오답 점검", homework: "문제해결 원리 3-2 2단원", source: "알림장" },
-    { id: "l3", childId: "ch2", date: "2026-12-20", academy: "발레 학원", cat: "예체능", summary: "겨울 발표회 기본 동작 연습 완료", homework: "발레 슈즈 이름표 확인", source: "카톡 캡처" }
+    { id: "l1", childId: "ch1", date: "2026-12-21", academy: "영어 어학원", cat: "영어", summary: "Unit 4 리딩 완료", score: "단어시험 19/20 통과", homework: "워크북 p.28~30 수요일까지", source: "카톡 캡처" },
+    { id: "l2", childId: "ch1", date: "2026-12-19", academy: "사고력 수학", cat: "수학", summary: "분수와 소수 심화 완료 · 오답 점검", score: "오답 재풀이 완료", homework: "문제해결 원리 3-2 2단원", source: "알림장" },
+    { id: "l3", childId: "ch2", date: "2026-12-20", academy: "발레 학원", cat: "예체능", summary: "겨울 발표회 기본 동작 연습 완료", score: "", homework: "발레 슈즈 이름표 확인", source: "카톡 캡처" }
   ];
 
   // 단발성 변경 오버라이드: { "classId|weekStartISO": "absent" | "holiday" }
@@ -1027,6 +1043,7 @@
 
   let viewWeek = 0; // 0 = 이번 주, 1 = 다음 주, "base" = 고정만 보기
   let activeFilter = "ALL";
+  let activeAcademyFilter = "ALL";
   let currentParsed = null;
   let undoStack = null;
   let toastTimer = null;
@@ -1645,10 +1662,43 @@
           <button class="btn sm danger" id="obManageChild">아이 수정·삭제</button>
         </div>
       </div>
+      <div style="margin-top:6px; padding-top:12px; border-top:1px dashed var(--line); display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <span style="font-size:12px; color:var(--quiet);">전체 데이터를 샘플 상태로 되돌립니다.</span>
+        <button class="btn sm danger" id="btnResetDemo">전체 초기화</button>
+      </div>
     `;
     backdrop.classList.add("open");
     document.getElementById("obClose").onclick = closeModal;
     document.getElementById("obManageChild").onclick = openManageChildrenModal;
+    document.getElementById("btnResetDemo").onclick = () => {
+      sheet.innerHTML = `
+        <div class="row-top"><h3 class="card-title" style="color:var(--danger);">정말 전체 초기화할까요?</h3><button class="btn sm" id="rsCancel">취소</button></div>
+        <div class="alert-banner danger" style="font-size:13px;">지금까지 입력한 <b>모든 아이·일정·진척 기록·휴강 내역</b>이 지워지고 체험용 샘플 데이터로 돌아갑니다.</div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn" id="rsBack" style="flex:1;">취소</button>
+          <button class="btn danger" id="rsConfirm" style="flex:1;">초기화 실행</button>
+        </div>
+      `;
+      document.getElementById("rsCancel").onclick = openOnboardingModal;
+      document.getElementById("rsBack").onclick = openOnboardingModal;
+      document.getElementById("rsConfirm").onclick = () => {
+        children = JSON.parse(JSON.stringify(DEFAULT_CHILDREN));
+        activeChildId = "ch1";
+        items = JSON.parse(JSON.stringify(DEFAULT_ITEMS));
+        logs = JSON.parse(JSON.stringify(DEFAULT_LOGS));
+        overrides = {};
+        viewWeek = 0;
+        activeAcademyFilter = "ALL";
+        saveJSON(K_CHILDREN, children);
+        localStorage.setItem(K_ACTIVE_CHILD, activeChildId);
+        saveJSON(K_ITEMS, items);
+        saveJSON(K_LOGS, logs);
+        saveJSON(K_OVERRIDES, overrides);
+        closeModal();
+        renderAll();
+        showQuickNotice("샘플 데이터로 초기화했어요.");
+      };
+    };
     document.getElementById("obUpload").onclick = () => {
       closeModal();
       switchTab("capture");
@@ -1711,22 +1761,6 @@
     document.getElementById("qFamily").onclick = () => { closeModal(); openFamilyShareModal(); };
   });
 
-  document.getElementById("btnResetDemo").addEventListener("click", () => {
-    children = JSON.parse(JSON.stringify(DEFAULT_CHILDREN));
-    activeChildId = "ch1";
-    items = JSON.parse(JSON.stringify(DEFAULT_ITEMS));
-    logs = JSON.parse(JSON.stringify(DEFAULT_LOGS));
-    overrides = {};
-    viewWeek = 0;
-    saveJSON(K_CHILDREN, children);
-    localStorage.setItem(K_ACTIVE_CHILD, activeChildId);
-    saveJSON(K_ITEMS, items);
-    saveJSON(K_LOGS, logs);
-    saveJSON(K_OVERRIDES, overrides);
-    renderAll();
-    showQuickNotice("샘플 데이터로 초기화했어요.");
-  });
-
   /* TAB 2: 캡처 업로드·인라인 수정·불확실 표시 */
   const SAMPLES = {
     kendo: {
@@ -1778,11 +1812,15 @@
     document.getElementById("epDur").value = p.dur || 60;
     document.getElementById("epKind").value = p.kind || "log";
     document.getElementById("epWeekOffset").value = String(p.weekOffset || 0);
+    document.getElementById("epStartDate").value = p.startDate || "";
+    document.getElementById("epEndDate").value = p.endDate || p.startDate || "";
     document.getElementById("epSummary").value = p.summary || "공지 확인";
+    document.getElementById("epScore").value = p.score || "";
     document.getElementById("epHomework").value = p.homework || "";
     const unc = Array.isArray(p.uncertain) ? p.uncertain : [];
     document.getElementById("epDay").classList.toggle("uncertain", unc.includes("day"));
     document.getElementById("epStart").classList.toggle("uncertain", unc.includes("start"));
+    document.getElementById("epStartDate").classList.toggle("uncertain", unc.includes("startDate"));
     const uNote = document.getElementById("uncertainNote");
     const badge = document.getElementById("parsedBadge");
     if (unc.length) {
@@ -1792,7 +1830,7 @@
       badge.className = "badge amber";
     } else {
       uNote.classList.add("hidden");
-      badge.textContent = "AI 자동 추출";
+      badge.textContent = p.source === "AI 캡처 인식" ? "AI 자동 추출" : "자동 분류 완료";
       badge.className = "badge green";
     }
     document.getElementById("btnSendToMatrix").classList.toggle("hidden", !(p.slots && p.slots.length));
@@ -1869,6 +1907,16 @@
     document.getElementById("noticeImgName").textContent = "";
   });
 
+  function inferDateISO(mm, dd) {
+    const now = new Date();
+    const m = Number(mm);
+    const d = Number(dd);
+    if (!m || !d || m > 12 || d > 31) return "";
+    let y = now.getFullYear();
+    if (now.getMonth() + 1 >= 11 && m <= 2) y += 1;
+    return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+
   function parseKoreanNotice(text) {
     const sample = activeSampleKey ? SAMPLES[activeSampleKey] : null;
     if (sample && sample.parsedOverride) {
@@ -1883,11 +1931,28 @@
     else if (/검도|태권도|피아노|미술|수영|축구|Music/i.test(text)) cat = "예체능";
     if (!academy) academy = cat === "영어" ? "영어 어학원" : cat === "수학" ? "수학 학원" : cat === "국어" ? "국어 논술" : "예체능 학원";
 
-    const progressLines = lines.filter(l => /진도|완료|통과|단원|Unit/i.test(l));
+    const progressLines = lines.filter(l => /진도|완료|통과|단원|Unit|수업/i.test(l));
     const hwLines = lines.filter(l => /숙제|과제|준비물|프린트|워크북|제출/i.test(l));
-    const isHoliday = /휴강|방학|휴원/.test(text);
+    const scoreMatch = text.match(/(?:단어\s*시험|시험|평가|테스트|점수|성적)?\s*(\d{1,3}\s*(?:\/\s*\d{1,3}|점)|통과|PASS|A\+|A0|B\+)/i);
+    const score = scoreMatch ? scoreMatch[0].trim() : "";
+    const isHoliday = /휴강|방학|휴원|쉽니다|수업\s*없/.test(text);
     const isMakeup = /보강/.test(text);
     const nextWeek = /다음\s*주/.test(text) ? 1 : 0;
+
+    // 날짜 범위 파싱 (예: 12/28~1/2, 12월 29일 ~ 1월 3일, 12/29)
+    let startDate = "";
+    let endDate = "";
+    const rangeMatch = text.match(/(\d{1,2})\s*[월/.]\s*(\d{1,2})\s*일?\s*(?:\([^)]*\))?\s*[~-]\s*(?:(\d{1,2})\s*[월/.]\s*)?(\d{1,2})\s*일?/);
+    if (rangeMatch) {
+      startDate = inferDateISO(rangeMatch[1], rangeMatch[2]);
+      endDate = inferDateISO(rangeMatch[3] || rangeMatch[1], rangeMatch[4]);
+    } else {
+      const singleMatch = text.match(/(\d{1,2})\s*[월/.]\s*(\d{1,2})\s*일?/);
+      if (singleMatch) {
+        startDate = inferDateISO(singleMatch[1], singleMatch[2]);
+        endDate = startDate;
+      }
+    }
 
     const detectedSlots = [];
     const slotRegex = /(월|화|수|목|금|토|일)요일?\s*(\d{1,2}:\d{2})(?:\s*[~-]\s*(\d{1,2}:\d{2}))?/g;
@@ -1903,22 +1968,34 @@
     if (!first && isMakeup && !uncertain.length) {
       uncertain.push("day", "start");
     }
+    if (isHoliday && !startDate && !uncertain.includes("startDate")) {
+      uncertain.push("startDate");
+    }
+
+    let dayVal = first ? first[1] : "목";
+    if (!first && startDate) {
+      const dt = new Date(startDate + "T00:00:00");
+      dayVal = DAYS[(dt.getDay() + 6) % 7];
+    }
 
     return {
       academy, cat,
-      day: first ? first[1] : "목",
+      day: dayVal,
       start: first ? first[2].padStart(5, "0") : "16:00",
       dur: (first && first[3]) ? Math.max(30, toMin(first[3].padStart(5, "0")) - toMin(first[2].padStart(5, "0"))) : 60,
-      kind: isMakeup ? "makeup" : (isHoliday ? "holiday" : "log"),
+      kind: isHoliday && !isMakeup ? "holiday" : (isMakeup ? "makeup" : "log"),
       weekOffset: nextWeek,
+      startDate,
+      endDate,
       date: fmtISO(new Date()),
       source: uploadedImageUrl ? "캡처 업로드" : (sample ? sample.source : "공지 갈무리"),
-      summary: progressLines.length ? progressLines.join(" · ").replace(/^(진도|수련 진도)\s*:\s*/i, "") : (lines[0] || "공지 확인"),
-      homework: hwLines.length ? hwLines.join(" / ").replace(/^(숙제|준비물)\s*:\s*/i, "") : "",
+      summary: progressLines.length ? progressLines.join(" · ").replace(/^(진도|수련 진도|수업 내용)\s*:\s*/i, "") : (lines[0] || "공지 확인"),
+      score,
+      homework: hwLines.length ? hwLines.join(" / ").replace(/^(숙제|준비물|과제)\s*:\s*/i, "") : "",
       slots: (sample && sample.slots && sample.slots.length) ? sample.slots : detectedSlots,
       targetMatch: sample ? sample.targetMatch : cat,
       uncertain,
-      uncertainMsg: (sample && sample.uncertainMsg) || (uncertain.length ? "원문에 정확한 요일·시간이 모호해요. 노란 칸을 확인하고 수정해 주세요." : "")
+      uncertainMsg: (sample && sample.uncertainMsg) || (uncertain.length ? "원문에 정확한 날짜나 시간이 모호해요. 노란 칸을 확인하고 수정해 주세요." : "")
     };
   }
 
@@ -1929,35 +2006,7 @@
     document.getElementById("parseLoading").classList.remove("hidden");
     setTimeout(() => {
       document.getElementById("parseLoading").classList.add("hidden");
-      currentParsed = parseKoreanNotice(raw);
-      document.getElementById("epAcademy").value = currentParsed.academy;
-      document.getElementById("epCat").value = currentParsed.cat;
-      document.getElementById("epDay").value = currentParsed.day;
-      document.getElementById("epStart").value = currentParsed.start;
-      document.getElementById("epDur").value = currentParsed.dur;
-      document.getElementById("epKind").value = currentParsed.kind;
-      document.getElementById("epWeekOffset").value = String(currentParsed.weekOffset || 0);
-      document.getElementById("epSummary").value = currentParsed.summary;
-      document.getElementById("epHomework").value = currentParsed.homework;
-
-      // 불확실 항목 강조 (P0-2)
-      document.getElementById("epDay").classList.toggle("uncertain", currentParsed.uncertain.includes("day"));
-      document.getElementById("epStart").classList.toggle("uncertain", currentParsed.uncertain.includes("start"));
-      const uNote = document.getElementById("uncertainNote");
-      const badge = document.getElementById("parsedBadge");
-      if (currentParsed.uncertain.length) {
-        uNote.textContent = currentParsed.uncertainMsg;
-        uNote.classList.remove("hidden");
-        badge.textContent = "확인 필요";
-        badge.className = "badge amber";
-      } else {
-        uNote.classList.add("hidden");
-        badge.textContent = "자동 분류 완료";
-        badge.className = "badge green";
-      }
-
-      document.getElementById("btnSendToMatrix").classList.toggle("hidden", !(currentParsed.slots && currentParsed.slots.length));
-      document.getElementById("parsePreviewBox").classList.remove("hidden");
+      applyParsedToEditor(parseKoreanNotice(raw));
     }, 240);
   }
   document.getElementById("btnAnalyzeNotice").addEventListener("click", runNoticeAnalysis);
@@ -1971,16 +2020,33 @@
       dur: Math.max(20, Number(document.getElementById("epDur").value) || 60),
       kind: document.getElementById("epKind").value,
       weekOffset: Number(document.getElementById("epWeekOffset").value) || 0,
+      startDate: document.getElementById("epStartDate").value || "",
+      endDate: document.getElementById("epEndDate").value || document.getElementById("epStartDate").value || "",
       summary: document.getElementById("epSummary").value.trim() || "공지 확인",
+      score: document.getElementById("epScore").value.trim(),
       homework: document.getElementById("epHomework").value.trim(),
       source: (currentParsed && currentParsed.source) || "캡처 갈무리"
     };
   }
 
+  function normalizeAcName(s) {
+    return (s || "").replace(/\s+/g, "").toLowerCase();
+  }
+  function findMatchingClasses(academy, cat) {
+    const norm = normalizeAcName(academy);
+    const weekly = items.filter(x => x.childId === activeChildId && x.recur !== "once" && x.cat !== "생활");
+    const exact = weekly.filter(x => {
+      const t = normalizeAcName(x.title);
+      return t && norm && (t.includes(norm) || norm.includes(t) || (norm.length >= 2 && t.includes(norm.slice(0, 2))));
+    });
+    if (exact.length) return exact;
+    return weekly.filter(x => x.cat === cat);
+  }
+
   document.getElementById("btnSaveParsed").addEventListener("click", () => {
     const p = readEditedParsed();
     pushUndo(`${p.academy} 진척 로그 저장됨`);
-    logs.unshift({ id: "l" + Date.now(), childId: activeChildId, date: fmtISO(new Date()), academy: p.academy, cat: p.cat, summary: p.summary, homework: p.homework, source: p.source });
+    logs.unshift({ id: "l" + Date.now(), childId: activeChildId, date: p.startDate || fmtISO(new Date()), academy: p.academy, cat: p.cat, summary: p.summary, score: p.score, homework: p.homework, source: p.source });
     saveJSON(K_LOGS, logs);
     document.getElementById("parsePreviewBox").classList.add("hidden");
     renderAll();
@@ -1989,23 +2055,60 @@
   document.getElementById("btnApplyParsedSchedule").addEventListener("click", () => {
     const p = readEditedParsed();
     pushUndo(`${p.academy} 시간표·진척 반영됨`);
-    logs.unshift({ id: "l" + Date.now(), childId: activeChildId, date: fmtISO(new Date()), academy: p.academy, cat: p.cat, summary: p.summary, homework: p.homework, source: p.source });
+    logs.unshift({ id: "l" + Date.now(), childId: activeChildId, date: p.startDate || fmtISO(new Date()), academy: p.academy, cat: p.cat, summary: p.summary, score: p.score, homework: p.homework, source: p.source });
     saveJSON(K_LOGS, logs);
 
-    const wkISO = weekKey(p.weekOffset);
+    let targetWeek = p.weekOffset;
+    let appliedCount = 0;
+
     if (p.kind === "makeup") {
+      const wkISO = weekKey(p.weekOffset);
       const colorMap = { "영어": "blue", "수학": "green", "국어": "orange", "예체능": "mint" };
       items.push({ id: "mk" + Date.now(), childId: activeChildId, day: p.day, start: p.start, dur: p.dur, title: p.academy, cat: p.cat, color: colorMap[p.cat] || "blue", note: `${p.source} 반영`, recur: "once", weekISO, isMakeup: true });
       saveJSON(K_ITEMS, items);
+      appliedCount = 1;
     } else if (p.kind === "holiday") {
-      const hit = items.find(x => x.childId === activeChildId && x.recur !== "once" && (x.title.includes(p.academy.slice(0,2)) || x.cat === p.cat));
-      if (hit) {
-        overrides[`${hit.id}|${wkISO}`] = "holiday";
+      const matches = findMatchingClasses(p.academy, p.cat);
+      if (p.startDate && p.endDate && matches.length) {
+        const cur = new Date(p.startDate + "T00:00:00");
+        const end = new Date(p.endDate + "T00:00:00");
+        const thisMon = getWeekMonday(0);
+        let firstWkOffset = null;
+        let guard = 0;
+        while (cur <= end && guard < 40) {
+          guard++;
+          const dName = DAYS[(cur.getDay() + 6) % 7];
+          const wkMon = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() - ((cur.getDay() + 6) % 7));
+          const wkISO = fmtISO(wkMon);
+          if (firstWkOffset === null) {
+            firstWkOffset = Math.round((wkMon - thisMon) / (7 * 86400000));
+          }
+          matches.filter(c => c.day === dName).forEach(c => {
+            overrides[`${c.id}|${wkISO}`] = "holiday";
+            appliedCount++;
+          });
+          cur.setDate(cur.getDate() + 1);
+        }
+        if (firstWkOffset === 0 || firstWkOffset === 1) targetWeek = firstWkOffset;
+        saveJSON(K_OVERRIDES, overrides);
+      } else if (matches.length) {
+        const wkISO = weekKey(p.weekOffset);
+        const dayMatch = matches.find(c => c.day === p.day) || matches[0];
+        overrides[`${dayMatch.id}|${wkISO}`] = "holiday";
+        appliedCount = 1;
         saveJSON(K_OVERRIDES, overrides);
       }
+      if (appliedCount === 0) {
+        showQuickNotice("날짜·학원과 일치하는 고정 수업을 못 찾았어요. 로그에는 저장했고 시간표에서 직접 휴강 처리할 수 있어요.");
+      } else {
+        showQuickNotice(`${p.academy} 휴강·방학 ${appliedCount}건이 시간표에 반영됐어요.`);
+      }
     }
-    viewWeek = p.weekOffset;
-    document.querySelectorAll(".seg-btn").forEach(b => b.classList.toggle("active", Number(b.dataset.week) === p.weekOffset));
+
+    if (targetWeek === 0 || targetWeek === 1) {
+      viewWeek = targetWeek;
+      document.querySelectorAll(".seg-btn").forEach(b => b.classList.toggle("active", Number(b.dataset.week) === targetWeek));
+    }
     document.getElementById("parsePreviewBox").classList.add("hidden");
     renderAll();
     switchTab("schedule");
@@ -2031,24 +2134,44 @@
     const btn = e.target.closest("[data-filter]");
     if (!btn) return;
     activeFilter = btn.dataset.filter;
+    activeAcademyFilter = "ALL";
     document.querySelectorAll("[data-filter]").forEach(b => b.classList.toggle("active", b === btn));
+    renderLogs();
+  });
+
+  document.getElementById("logAcademyFilterRow").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-ac-filter]");
+    if (!btn) return;
+    activeAcademyFilter = btn.dataset.acFilter;
     renderLogs();
   });
 
   function renderLogs() {
     const list = document.getElementById("progressLogList");
+    const acRow = document.getElementById("logAcademyFilterRow");
     const childLogs = logs.filter(l => l.childId === activeChildId);
-    const filtered = activeFilter === "ALL" ? childLogs : childLogs.filter(l => l.cat === activeFilter);
+    const catFiltered = activeFilter === "ALL" ? childLogs : childLogs.filter(l => l.cat === activeFilter);
+    const academies = Array.from(new Set(catFiltered.map(l => l.academy).filter(Boolean)));
+    if (activeAcademyFilter !== "ALL" && !academies.includes(activeAcademyFilter)) activeAcademyFilter = "ALL";
+    acRow.innerHTML = academies.length > 1
+      ? [`<button class="chip ${activeAcademyFilter === "ALL" ? "active" : ""}" data-ac-filter="ALL">학원 전체</button>`]
+          .concat(academies.map(a => `<button class="chip ${activeAcademyFilter === a ? "active" : ""}" data-ac-filter="${a.replace(/"/g, "&quot;")}">${a}</button>`))
+          .join("")
+      : "";
+    const filtered = activeAcademyFilter === "ALL" ? catFiltered : catFiltered.filter(l => l.academy === activeAcademyFilter);
     list.innerHTML = filtered.map(l => `
       <div class="row-item">
         <div class="row-top">
           <span class="row-title">${l.academy} <span class="badge gray">${l.cat}</span></span>
           <span class="row-meta">${l.date} · ${l.source}</span>
         </div>
-        <div class="row-body">${l.summary}</div>
-        ${l.homework ? `<div class="row-meta">체크: ${l.homework}</div>` : ""}
+        <div style="display:flex; flex-direction:column; gap:5px; margin-top:4px; font-size:13px;">
+          <div><span class="badge gray" style="min-width:44px; justify-content:center; margin-right:6px;">수업</span>${l.summary || "-"}</div>
+          ${l.score ? `<div><span class="badge green" style="min-width:44px; justify-content:center; margin-right:6px;">점수</span>${l.score}</div>` : ""}
+          ${l.homework ? `<div><span class="badge amber" style="min-width:44px; justify-content:center; margin-right:6px;">숙제</span>${l.homework}</div>` : ""}
+        </div>
       </div>
-    `).join("") || `<div class="fill-box card-desc">해당 과목의 기록이 아직 없어요.</div>`;
+    `).join("") || `<div class="fill-box card-desc">해당 조건의 기록이 아직 없어요.</div>`;
   }
 
   /* TAB 3: 보강·재스케줄 매트릭스 + 회신 문구 자동 복사 */
