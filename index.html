@@ -595,11 +595,21 @@
       <div class="brand-sub" id="subHeader">체험용 샘플 · 변경 내용은 이 기기에 자동 저장돼요</div>
     </div>
     <div class="top-actions">
+      <button class="btn sm hidden" id="btnInstallPwa">홈 화면 추가</button>
       <button class="btn sm primary" id="btnFamilyShare">오늘 가족 공유</button>
       <button class="btn sm" id="btnOnboarding">10초 첫 세팅</button>
       <button class="btn sm" id="btnResetDemo">초기화</button>
     </div>
   </header>
+
+  <!-- 인앱 브라우저(카톡 등) 감지 경고 배너 -->
+  <div id="inAppBanner" class="alert-banner danger hidden" style="flex-direction:column; align-items:flex-start; gap:8px;">
+    <div id="inAppText" style="line-height:1.45;"></div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="btn sm primary hidden" id="btnOpenChrome">크롬으로 열기</button>
+      <button class="btn sm" id="btnCopyAppUrl">주소 복사</button>
+    </div>
+  </div>
 
   <!-- P2-7: 다자녀 전환 바 -->
   <div class="child-bar" id="childBar"></div>
@@ -2304,6 +2314,99 @@
     const btn = e.target.closest(".tab-btn");
     if (btn) switchTab(btn.dataset.tab);
   });
+
+  // 데이터 유실 방지: 영구 저장소 요청 (지원 브라우저)
+  if (navigator.storage && navigator.storage.persist) {
+    navigator.storage.persist().catch(() => {});
+  }
+
+  // 인앱 브라우저(카톡·네이버·인스타·라인·페북) 감지 및 외부 브라우저 유도
+  const ua = navigator.userAgent || "";
+  const isAndroid = /Android/i.test(ua);
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+  const isInApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\/|DaumApps|Whale\/.*Mobile.*wv/i.test(ua);
+  const isStandalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+
+  const inAppBanner = document.getElementById("inAppBanner");
+  const inAppText = document.getElementById("inAppText");
+  const btnOpenChrome = document.getElementById("btnOpenChrome");
+  const btnCopyAppUrl = document.getElementById("btnCopyAppUrl");
+
+  if (isInApp && inAppBanner) {
+    inAppBanner.classList.remove("hidden");
+    if (isAndroid) {
+      inAppText.innerHTML = "<b>카톡 등 앱 내 브라우저로 열렸어요!</b><br>여기서 닫으면 입력한 일정이 사라지고 홈 화면 추가도 안 됩니다. 꼭 <b>크롬(또는 삼성 인터넷)</b>에서 열어 주세요.";
+      btnOpenChrome.classList.remove("hidden");
+      btnOpenChrome.addEventListener("click", () => {
+        const cleanUrl = location.href.replace(/^https?:\/\//i, "");
+        location.href = `intent://${cleanUrl}#Intent;scheme=https;package=com.android.chrome;end`;
+      });
+    } else if (isIOS) {
+      inAppText.innerHTML = "<b>앱 내 브라우저로 열렸어요!</b><br>일정이 사라지지 않고 홈 화면에 추가하려면 우측 하단/상단 메뉴에서 <b>Safari로 열기</b>를 눌러 주세요.";
+    } else {
+      inAppText.innerHTML = "<b>앱 내 브라우저로 열렸어요!</b><br>입력한 일정 유지와 홈 화면 추가를 위해 기본 브라우저(Chrome·Safari)에서 열어 주세요.";
+    }
+    btnCopyAppUrl.addEventListener("click", () => {
+      openModal(`
+        <h3 class="modal-title">주소 복사하기</h3>
+        <p class="row-meta" style="margin:0;">아래 주소를 길게 눌러 복사한 뒤 <b>${isAndroid ? "Chrome / 삼성 인터넷" : "Safari"}</b>에 붙여 넣어 열어 주세요.</p>
+        <textarea class="field-input" id="copyUrlTa" readonly rows="2" style="user-select:text; -webkit-user-select:text;">${location.href}</textarea>
+        <div class="modal-actions">
+          <button class="btn primary" id="btnSelectUrl">전체 선택</button>
+          <button class="btn" id="btnCloseUrlModal">닫기</button>
+        </div>
+      `);
+      document.getElementById("btnSelectUrl").addEventListener("click", () => {
+        const ta = document.getElementById("copyUrlTa");
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, ta.value.length);
+        try { document.execCommand("copy"); showToast("주소를 복사했어요."); } catch {}
+      });
+      document.getElementById("btnCloseUrlModal").addEventListener("click", closeModal);
+    });
+  }
+
+  // PWA 홈 화면 추가 버튼 (Android Chrome beforeinstallprompt + 수동 안내)
+  let deferredInstallPrompt = null;
+  const btnInstallPwa = document.getElementById("btnInstallPwa");
+  if (btnInstallPwa && !isStandalone && !isInApp) {
+    btnInstallPwa.classList.remove("hidden");
+  }
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (btnInstallPwa && !isStandalone) btnInstallPwa.classList.remove("hidden");
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    if (btnInstallPwa) btnInstallPwa.classList.add("hidden");
+    showToast("홈 화면에 추가했어요!");
+  });
+  if (btnInstallPwa) {
+    btnInstallPwa.addEventListener("click", async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice.catch(() => ({ outcome: "dismissed" }));
+        deferredInstallPrompt = null;
+        if (choice.outcome === "accepted") btnInstallPwa.classList.add("hidden");
+        return;
+      }
+      const guide = isAndroid
+        ? "<b>Chrome</b>: 오른쪽 위 <b>⋮</b> → <b>홈 화면에 추가</b>(또는 <b>앱 설치</b>)<br><br><b>삼성 인터넷</b>: 오른쪽 아래 <b>≡</b> → <b>현재 페이지 추가</b> → <b>홈 화면</b><br><br><span style='color:var(--quiet);font-size:12.5px;'>※ 카톡 안에서 열면 버튼이 없어요. 꼭 크롬·삼성 인터넷에서 진행해 주세요.</span>"
+        : isIOS
+        ? "<b>Safari</b> 하단 <b>공유(□↑)</b> 버튼 → <b>홈 화면에 추가</b> → 오른쪽 위 <b>추가</b><br><br><span style='color:var(--quiet);font-size:12.5px;'>※ 카톡 안에서 열면 메뉴가 안 보여요. 꼭 Safari에서 진행해 주세요.</span>"
+        : "브라우저 메뉴 또는 주소창 오른쪽의 <b>설치 / 홈 화면에 추가</b> 아이콘을 눌러 주세요.";
+      openModal(`
+        <h3 class="modal-title">홈 화면에 추가하는 법</h3>
+        <div class="msg-box">${guide}</div>
+        <div class="modal-actions">
+          <button class="btn primary" id="btnCloseInstallGuide">확인</button>
+        </div>
+      `);
+      document.getElementById("btnCloseInstallGuide").addEventListener("click", closeModal);
+    });
+  }
 
   function renderAll() {
     renderSchedule();

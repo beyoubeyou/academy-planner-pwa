@@ -1,4 +1,4 @@
-const CACHE_NAME = "academy-manager-v2";
+const CACHE_NAME = "academy-manager-v3";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
